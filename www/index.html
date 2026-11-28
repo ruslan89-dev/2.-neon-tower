@@ -67,44 +67,6 @@
       o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + dur);
     } catch (e) {}
   }
-</head>
-<body oncontextmenu="return false;">
-  <div class="hud">
-    <div class="pill">УРОВЕНЬ <span id="lvl">1</span></div>
-    <div class="pill">🏆 <span id="best">0</span></div>
-    <button class="icon-btn" id="sndBtn" onclick="toggleSound()">🔊</button>
-  </div>
-  <div class="score-big" id="score">0</div>
-  <div class="sub-hint" id="hint">Вращай башню свайпом влево-вправо!</div>
-  <canvas id="c"></canvas>
-  <div class="modal" id="modal">
-    <div class="card">
-      <div style="font-size:36px;margin-bottom:6px" id="mIcon">💥</div>
-      <div style="font-size:22px;font-weight:900;margin-bottom:6px" id="mTitle">Опасный сектор!</div>
-      <div style="font-size:14px;color:#cbd5e1;margin-bottom:16px" id="mSub">Счёт: 0</div>
-      <button class="btn btn-revive" id="reviveBtn" onclick="revivePlayer()">⚡ Продолжить (Бонус)</button>
-      <button class="btn btn-play" id="mainBtn" onclick="handleModalBtn()">🔄 Играть заново</button>
-    </div>
-  </div>
-<script>
-  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-  let W, H; function resize() { W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
-  window.addEventListener('resize', resize); resize();
-  let lvl = 1, score = 0, best = parseInt(localStorage.getItem('nt_best') || '0', 10), soundOn = localStorage.getItem('nt_snd') !== '0';
-  let towerAngle = 0, ballY = 0, ballVy = 0, streak = 0, rings = [], particles = [], stains = [], camY = 0, state = 'play', won = false, revived = false;
-  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  function toggleSound() { soundOn = !soundOn; localStorage.setItem('nt_snd', soundOn ? '1' : '0'); document.getElementById('sndBtn').innerText = soundOn ? '🔊' : '🔇'; }
-  document.getElementById('sndBtn').innerText = soundOn ? '🔊' : '🔇';
-  function beep(freq, type = 'sine', dur = 0.14) {
-    if (!soundOn) return;
-    try {
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
-      o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.45, t + dur);
-      g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.01, t + dur);
-      o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + dur);
-    } catch (e) {}
-  }
   function buildTower() {
     rings = []; stains = []; particles = []; streak = 0; revived = false; state = 'play';
     const count = 16 + lvl * 3, gapY = 135;
