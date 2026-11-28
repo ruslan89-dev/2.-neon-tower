@@ -188,7 +188,7 @@
     particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.2; p.life -= 0.035; });
     particles = particles.filter(p => p.life > 0);
   }
-  function draw() {
+  function draw() { if (!W || !H) resize();
     ctx.fillStyle = '#070b14'; ctx.fillRect(0, 0, W, H);
     const cx = W / 2, rx = Math.min(135, W * 0.36), ry = 42;
     ctx.fillStyle = '#1e293b'; ctx.fillRect(cx - 26, 0, 52, H);
