@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Неоновая башня</title>
+<script>
+  window.ysdk = null;
+  (function() {
+    if (location.protocol.startsWith('http')) {
+      const s = document.createElement('script'); s.src = '/sdk.js';
+      s.onload = () => { if (window.YaGames) YaGames.init().then(y => { window.ysdk = y; if (y.features?.LoadingAPI) y.features.LoadingAPI.ready(); }).catch(() => {}); };
+      document.head.appendChild(s);
+    }
+  })();
+</script>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #070b14; font-family: 'Segoe UI', Roboto, sans-serif; color: #fff; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .hud { position: fixed; top: 18px; left: 18px; right: 18px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; z-index: 10; }
+  .pill { background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(56, 189, 248, 0.35); padding: 7px 14px; border-radius: 20px; font-weight: 800; font-size: 14px; backdrop-filter: blur(6px); }
+  .score-big { position: fixed; top: 68px; width: 100%; text-align: center; font-size: 46px; font-weight: 900; text-shadow: 0 4px 18px rgba(56,189,248,0.6); pointer-events: none; z-index: 10; }
+  .sub-hint { position: fixed; top: 122px; width: 100%; text-align: center; font-size: 13px; color: #94a3b8; font-weight: 600; pointer-events: none; z-index: 10; }
+  .icon-btn { pointer-events: auto; background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(255,255,255,0.2); color: #fff; border-radius: 50%; width: 38px; height: 38px; font-size: 17px; display: flex; align-items: center; justify-content: center; }
+  .modal { position: fixed; inset: 0; background: rgba(5, 8, 17, 0.85); display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+  .card { background: linear-gradient(160deg, #1e1b4b, #0f172a); border: 1.5px solid rgba(56, 189, 248, 0.4); border-radius: 26px; padding: 26px 20px; width: 100%; max-width: 300px; text-align: center; }
+  .btn { width: 100%; padding: 14px; border: none; border-radius: 16px; font-weight: 800; font-size: 15px; color: #fff; margin-top: 10px; }
+  .btn-play { background: linear-gradient(135deg, #38bdf8, #6366f1); }
+  .btn-revive { background: linear-gradient(135deg, #f59e0b, #ea580c); }
+</style>
+</head>
+<body oncontextmenu="return false;">
+  <div class="hud">
+    <div class="pill">УРОВЕНЬ <span id="lvl">1</span></div>
+    <div class="pill">🏆 <span id="best">0</span></div>
+    <button class="icon-btn" id="sndBtn" onclick="toggleSound()">🔊</button>
+  </div>
+  <div class="score-big" id="score">0</div>
+  <div class="sub-hint" id="hint">Вращай башню свайпом влево-вправо!</div>
+  <canvas id="c"></canvas>
+  <div class="modal" id="modal">
+    <div class="card">
+      <div style="font-size:36px;margin-bottom:6px" id="mIcon">💥</div>
+      <div style="font-size:22px;font-weight:900;margin-bottom:6px" id="mTitle">Опасный сектор!</div>
+      <div style="font-size:14px;color:#cbd5e1;margin-bottom:16px" id="mSub">Счёт: 0</div>
+      <button class="btn btn-revive" id="reviveBtn" onclick="revivePlayer()">⚡ Продолжить (Бонус)</button>
+      <button class="btn btn-play" id="mainBtn" onclick="handleModalBtn()">🔄 Играть заново</button>
+    </div>
+  </div>
+<script>
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  let W, H; function resize() { W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
+  window.addEventListener('resize', resize); resize();
+  let lvl = 1, score = 0, best = parseInt(localStorage.getItem('nt_best') || '0', 10), soundOn = localStorage.getItem('nt_snd') !== '0';
+  let towerAngle = 0, ballY = 0, ballVy = 0, streak = 0, rings = [], particles = [], stains = [], camY = 0, state = 'play', won = false, revived = false;
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  function toggleSound() { soundOn = !soundOn; localStorage.setItem('nt_snd', soundOn ? '1' : '0'); document.getElementById('sndBtn').innerText = soundOn ? '🔊' : '🔇'; }
+  document.getElementById('sndBtn').innerText = soundOn ? '🔊' : '🔇';
+  function beep(freq, type = 'sine', dur = 0.14) {
+    if (!soundOn) return;
+    try {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+      o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.45, t + dur);
+      g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.01, t + dur);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + dur);
+    } catch (e) {}
+  }
+</head>
+<body oncontextmenu="return false;">
+  <div class="hud">
+    <div class="pill">УРОВЕНЬ <span id="lvl">1</span></div>
+    <div class="pill">🏆 <span id="best">0</span></div>
+    <button class="icon-btn" id="sndBtn" onclick="toggleSound()">🔊</button>
+  </div>
+  <div class="score-big" id="score">0</div>
+  <div class="sub-hint" id="hint">Вращай башню свайпом влево-вправо!</div>
+  <canvas id="c"></canvas>
+  <div class="modal" id="modal">
+    <div class="card">
+      <div style="font-size:36px;margin-bottom:6px" id="mIcon">💥</div>
+      <div style="font-size:22px;font-weight:900;margin-bottom:6px" id="mTitle">Опасный сектор!</div>
+      <div style="font-size:14px;color:#cbd5e1;margin-bottom:16px" id="mSub">Счёт: 0</div>
+      <button class="btn btn-revive" id="reviveBtn" onclick="revivePlayer()">⚡ Продолжить (Бонус)</button>
+      <button class="btn btn-play" id="mainBtn" onclick="handleModalBtn()">🔄 Играть заново</button>
+    </div>
+  </div>
+<script>
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  let W, H; function resize() { W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
+  window.addEventListener('resize', resize); resize();
+  let lvl = 1, score = 0, best = parseInt(localStorage.getItem('nt_best') || '0', 10), soundOn = localStorage.getItem('nt_snd') !== '0';
+  let towerAngle = 0, ballY = 0, ballVy = 0, streak = 0, rings = [], particles = [], stains = [], camY = 0, state = 'play', won = false, revived = false;
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  function toggleSound() { soundOn = !soundOn; localStorage.setItem('nt_snd', soundOn ? '1' : '0'); document.getElementById('sndBtn').innerText = soundOn ? '🔊' : '🔇'; }
+  document.getElementById('sndBtn').innerText = soundOn ? '🔊' : '🔇';
+  function beep(freq, type = 'sine', dur = 0.14) {
+    if (!soundOn) return;
+    try {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+      o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.45, t + dur);
+      g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.01, t + dur);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + dur);
+    } catch (e) {}
+  }
+  function buildTower() {
+    rings = []; stains = []; particles = []; streak = 0; revived = false; state = 'play';
+    const count = 16 + lvl * 3, gapY = 135;
+    for (let i = 0; i < count; i++) {
+      const segs = 12, arr = new Array(segs).fill(1);
+      const hole = Math.floor(Math.random() * segs);
+      arr[hole] = 0; arr[(hole + 1) % segs] = 0;
+      if (i > 0) {
+        const dangerCount = Math.min(4, 1 + Math.floor(lvl / 2) + (Math.random() < 0.5 ? 1 : 0));
+        for (let d = 0; d < dangerCount; d++) {
+          const idx = (hole + 3 + d * 2) % segs;
+          if (arr[idx] === 1) arr[idx] = 2;
+        }
+      }
+      rings.push({ y: 240 + i * gapY, segs: arr, broken: false, finish: false });
+    }
+    rings.push({ y: 240 + count * gapY, segs: new Array(12).fill(3), broken: false, finish: true });
+    ballY = 120; ballVy = 0; camY = 0;
+    document.getElementById('lvl').innerText = lvl; document.getElementById('best').innerText = best;
+  }
+  let dragX = 0, dragging = false;
+  window.addEventListener('touchstart', e => { if (e.touches.length) { dragging = true; dragX = e.touches[0].clientX; } }, { passive: true });
+  window.addEventListener('touchmove', e => { if (dragging && state === 'play' && e.touches.length) { towerAngle += (e.touches[0].clientX - dragX) * 0.011; dragX = e.touches[0].clientX; } }, { passive: true });
+  window.addEventListener('touchend', () => { dragging = false; });
+  function spawnBurst(x, y, col, n = 14) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 5;
+      particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2, col, life: 1 });
+    }
+  }
+  function showModal(icon, title, sub, canRevive, isWin) {
+    won = isWin; state = 'over';
+    document.getElementById('mIcon').innerText = icon; document.getElementById('mTitle').innerText = title;
+    document.getElementById('mSub').innerText = sub; document.getElementById('reviveBtn').style.display = canRevive ? 'block' : 'none';
+    document.getElementById('mainBtn').innerText = isWin ? `🚀 Уровень ${lvl + 1}` : '🔄 Играть заново';
+    document.getElementById('modal').style.display = 'flex';
+  }
+  function revivePlayer() {
+    const go = () => { revived = true; state = 'play'; ballVy = -9; streak = 0; document.getElementById('modal').style.display = 'none'; };
+    if (window.ysdk?.adv?.showRewardedVideo) window.ysdk.adv.showRewardedVideo({ callbacks: { onRewarded: go, onError: go } }); else go();
+  }
+  function handleModalBtn() { document.getElementById('modal').style.display = 'none'; if (won) lvl++; else score = 0; buildTower(); }
+  function update() {
+    if (state !== 'play') return;
+    ballVy += 0.42; if (ballVy > 13) ballVy = 13;
+    const prevY = ballY; ballY += ballVy;
+    if (ballY - 220 > camY) camY = ballY - 220;
+    const fire = streak >= 3;
+    for (let r of rings) {
+      if (r.broken) continue;
+      if (prevY + 14 <= r.y && ballY + 14 >= r.y && ballVy > 0) {
+        let a = ((-towerAngle + Math.PI / 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        const idx = Math.floor((a / (Math.PI * 2)) * r.segs.length);
+        const cell = r.segs[idx];
+        if (cell === 0) {
+          r.broken = true; streak++; score += 10 * streak;
+          if (score > best) { best = score; localStorage.setItem('nt_best', best); }
+          beep(320 + streak * 70, 'triangle', 0.12);
+          document.getElementById('hint').innerText = streak >= 3 ? '🔥 ОГНЕННЫЙ РЕЖИМ! ПРОБИВАЙ!' : `Комбо x${streak}`;
+        } else if (r.finish) {
+          beep(780, 'sine', 0.35); spawnBurst(W / 2, r.y, '#38bdf8', 30);
+          showModal('🏆', `Уровень ${lvl} пройден!`, `Отличный спуск! Счёт: ${score}`, false, true);
+        } else if (fire) {
+          r.broken = true; streak = 0; score += 30; ballY = r.y - 14; ballVy = -9.5;
+          if (navigator.vibrate) navigator.vibrate(55);
+          beep(140, 'sawtooth', 0.25); spawnBurst(W / 2, r.y, '#fb923c', 24);
+          document.getElementById('hint').innerText = '💥 БАБАХ! Кольцо уничтожено!';
+        } else if (cell === 2) {
+          if (navigator.vibrate) navigator.vibrate(80);
+          beep(110, 'sawtooth', 0.3); spawnBurst(W / 2, r.y, '#f43f5e', 25);
+          showModal('💥', 'Опасный сектор!', `Ваш счёт: ${score}`, !revived, false);
+        } else {
+          streak = 0; ballY = r.y - 14; ballVy = -9.5;
+          beep(260, 'sine', 0.1); spawnBurst(W / 2, r.y, '#38bdf8', 7);
+          stains.push({ r, ang: -towerAngle + Math.PI / 2, col: '#38bdf8' });
+          document.getElementById('hint').innerText = 'Прыгай вниз через прорези!';
+        }
+      }
+    }
+    document.getElementById('score').innerText = score; document.getElementById('best').innerText = best;
+    particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.2; p.life -= 0.035; });
+    particles = particles.filter(p => p.life > 0);
+  }
+  function draw() {
+    ctx.fillStyle = '#070b14'; ctx.fillRect(0, 0, W, H);
+    const cx = W / 2, rx = Math.min(135, W * 0.36), ry = 42;
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(cx - 26, 0, 52, H);
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i], sy = r.y - camY;
+      if (r.broken || sy < -60 || sy > H + 60) continue;
+      const step = (Math.PI * 2) / r.segs.length;
+      for (let s = 0; s < r.segs.length; s++) {
+        const type = r.segs[s]; if (type === 0) continue;
+        const a1 = towerAngle + s * step, a2 = a1 + step - 0.03;
+        ctx.beginPath(); ctx.ellipse(cx, sy + 9, rx, ry, 0, a1, a2);
+        ctx.strokeStyle = type === 2 ? '#881337' : (type === 3 ? '#065f46' : '#0369a1');
+        ctx.lineWidth = 14; ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(cx, sy, rx, ry, 0, a1, a2);
+        ctx.strokeStyle = type === 2 ? '#f43f5e' : (type === 3 ? '#10b981' : '#38bdf8');
+        ctx.lineWidth = 14; ctx.stroke();
+      }
+    }
+    stains.forEach(st => {
+      if (st.r.broken) return;
+      const sy = st.r.y - camY, a = st.ang + towerAngle;
+      ctx.fillStyle = st.col; ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * (rx * 0.72), sy + Math.sin(a) * (ry * 0.72), 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+    });
+    const by = ballY - camY, fire = streak >= 3;
+    ctx.shadowBlur = 18; ctx.shadowColor = fire ? '#fb923c' : '#38bdf8';
+    ctx.fillStyle = fire ? '#fb923c' : '#38bdf8';
+    ctx.beginPath(); ctx.arc(cx, by + ry * 0.68, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx - 4, by + ry * 0.68 - 4, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    particles.forEach(p => { ctx.globalAlpha = p.life; ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y - camY + ry * 0.68, 4, 0, Math.PI * 2); ctx.fill(); });
+    ctx.globalAlpha = 1;
+  }
+  function loop() { update(); draw(); requestAnimationFrame(loop); }
+  buildTower(); loop();
+</script>
+</body>
+</html>

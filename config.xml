@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<widget id="com.indie.neontower" version="1.0.0" xmlns="http://w3.org">
+    <name>Неоновая башня</name>
+    <description>Аркадный спуск по неоновой башне</description>
+    <content src="index.html" />
+    <allow-intent href="http://*/*" />
+    <allow-intent href="https://*/*" />
+    <preference name="Orientation" value="portrait" />
+    <preference name="Fullscreen" value="true" />
+    <icon src="icon.png" />
+</widget>
